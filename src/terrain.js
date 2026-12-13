@@ -14,8 +14,18 @@ const mod = (a, n) => ((a % n) + n) % n;
 function baseTile(g, world, x, y, f) {
   const t = world.t[y][x], r = rng(seed(x, y, 1)), X = x * T, Y = y * T;
   if (t === G) {
-    const p = GRASS[tone(x, y)];
+    const tn = tone(x, y), p = GRASS[tn];
     R(g, p[0], X, Y, T, T);
+    [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([dx, dy], s) => {       // ragged blend into a neighbour with a different tone
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || world.t[ny][nx] !== G || tone(nx, ny) === tn) return;
+      const q = GRASS[tone(nx, ny)][0]; let d = 1;
+      for (let i = 0; i < T; i++) {
+        d = Math.max(0, Math.min(3, d + (r() * 3 | 0) - 1));
+        if (s === 0) R(g, q, X + T - d, Y + i, d, 1); else if (s === 1) R(g, q, X + i, Y + T - d, 1, d);
+        else if (s === 2) R(g, q, X, Y + i, d, 1); else R(g, q, X + i, Y, 1, d);
+      }
+    });
     for (let i = 0; i < 34; i++) R(g, r() < .55 ? p[1] : p[2], X + (r() * T | 0), Y + (r() * T | 0));
     for (let i = 0; i < 2; i++) { const a = X + 1 + (r() * 13 | 0), b = Y + 2 + (r() * 11 | 0); R(g, '#2f5624', a, b, 1, 2); R(g, p[2], a + 1, b + 1); }
   } else if (t === WA) {
