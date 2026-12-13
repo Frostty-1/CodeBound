@@ -1,9 +1,9 @@
 import { rng, T } from './util.js';
- 
+
 export const W = 48, H = 32;
 export const G = 0, D = 1, WA = 2, IRON = 3, COPPER = 4;
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];   // 0=E 1=S 2=W 3=N
- 
+
 export const ITEMS = {
   iron_ore: { n: 'Iron Ore', v: 4 }, iron_ingot: { n: 'Iron Ingot', v: 14 },
   copper_ore: { n: 'Copper Ore', v: 5 }, copper_ingot: { n: 'Copper Ingot', v: 18 },
@@ -16,7 +16,7 @@ export const DEFS = {
   furnace: { n: 'Furnace', cost: 80 }, seller: { n: 'Seller', cost: 40 },
 };
 const rnd = Math.random;
- 
+
 function genTerrain(seed = 7) {
   const r = rng(seed);
   const t = Array.from({ length: H }, () => Array(W).fill(G));
@@ -32,7 +32,7 @@ function genTerrain(seed = 7) {
   blob(29, 15, 3, 2.4, IRON, land); blob(19, 21, 2.8, 2.4, COPPER, land); blob(33, 22, 2.5, 2, IRON, land);
   return t;
 }
- 
+
 export class World {
   constructor() {
     this.t = genTerrain();
@@ -45,7 +45,7 @@ export class World {
   }
   at(x, y) { return x < 0 || y < 0 || x >= W || y >= H ? null : this.b[y * W + x]; }
   terr(x, y) { return x < 0 || y < 0 || x >= W || y >= H ? WA : this.t[y][x]; }
- 
+
   err(k, x, y) {
     if (x < 0 || y < 0 || x >= W || y >= H) return 'Out of bounds';
     const tt = this.t[y][x], o = this.b[y * W + x];
@@ -104,7 +104,7 @@ export class World {
     return false;
   }
   flush(o) { if (o.out.length && this.give(o, o.out[0], o.d)) o.out.shift(); }
- 
+
   step(dt) {
     this.time += dt;
     for (let i = this.list.length - 1; i >= 0; i--) {   // reverse = downstream first for belts laid in flow order
@@ -142,4 +142,3 @@ export class World {
     this.pops = this.pops.filter(p => p.age < 1);
   }
 }
- 
