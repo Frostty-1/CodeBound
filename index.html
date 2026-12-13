@@ -23,10 +23,21 @@
   </div>
   <div id="toast"></div>
   <div id="barwrap">
+    <div class="panel" id="tip"></div><br>
     <div id="dir"></div>
     <div id="hotbar"></div>
   </div>
 </div>
+<div id="fatal"></div>
+<script>
+  // Shows load/runtime failures on screen instead of a silent blank game.
+  addEventListener('error', function (e) {
+    var f = document.getElementById('fatal'); f.style.display = 'block';
+    f.textContent = e.target && e.target.tagName === 'SCRIPT'
+      ? 'The game could not load. Make sure these files exist next to index.html: style.css and src/util.js, src/world.js, src/player.js, src/sprites.js, src/terrain.js, src/main.js (open the browser console, F12, to see which one returned 404).'
+      : 'Game error: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+  }, true);
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
