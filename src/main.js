@@ -3,10 +3,10 @@ import { SP } from './sprites.js';
 import { buildTerrain } from './terrain.js';
 import { World, W, H, IRON, DX, DY, DEFS, ITEMS } from './world.js';
 import { Player, STRIDE } from './player.js';
- 
+
 const $ = id => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d');
- 
+
 // ---- display: integer art-pixel scale on real device pixels ----
 // The canvas is drawn at device resolution, and everything is snapped to 1/PS of an art pixel.
 // Movement therefore advances in single screen pixels instead of 3-pixel jumps.
@@ -21,7 +21,7 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 const snap = v => Math.round(v * PS) / PS;
- 
+
 const world = new World();
 const TERR = buildTerrain(world);
 const pl = new Player(24.5 * T, 16.5 * T);
@@ -35,11 +35,11 @@ const TIPS = {
   erase: 'Remove: click a building to take it down for a 50% refund.',
 };
 let tool = 'conveyor', dir = 0, hover = null, down = 0, last = null, cd = 0, tt = 0;
- 
+
 const total = () => Object.values(inv).reduce((a, b) => a + b, 0);
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; tt = 2.5; }
-const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f] : k === 'erase' ? SP.erase : SP[k][d][f];
- 
+const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f === 1 ? 1 : 0] : k === 'erase' ? SP.erase : SP[k][d][f];
+
 // ---- toolbar ----
 const bar = $('hotbar');
 TOOLS.forEach((k, i) => {
@@ -53,7 +53,7 @@ TOOLS.forEach((k, i) => {
 });
 function select(k) { tool = k; $('tip').textContent = TIPS[k]; [...bar.children].forEach(b => b.classList.toggle('sel', b.dataset.k === k)); }
 select('conveyor');
- 
+
 // ---- input (by physical key, cleared whenever focus is lost so keys never stick) ----
 addEventListener('keydown', e => {
   held.add(e.code);
@@ -67,7 +67,7 @@ addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => { held.clear(); down = 0; });
 document.addEventListener('visibilitychange', () => held.clear());
 const axis = (p, n) => (held.has(p[0]) || held.has(p[1]) ? 1 : 0) - (held.has(n[0]) || held.has(n[1]) ? 1 : 0);
- 
+
 const tileAt = e => ({ x: Math.floor((e.clientX * dpr / PS + cam.x) / T), y: Math.floor((e.clientY * dpr / PS + cam.y) / T) });
 cv.addEventListener('mousedown', e => { down = e.button === 2 ? 2 : 1; last = null; const t = tileAt(e); act(t.x, t.y, true); });
 cv.addEventListener('mousemove', e => {
@@ -77,7 +77,7 @@ cv.addEventListener('mousemove', e => {
 cv.addEventListener('mouseleave', () => hover = null);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', () => { down = 0; last = null; });
- 
+
 const hitsPlayer = (x, y) => pl.x + 4 > x * T && pl.x - 4 < x * T + T && pl.y > y * T && pl.y - 4 < y * T + T;
 function act(x, y, first) {
   if (down === 2 || tool === 'erase') { world.remove(x, y); return; }
@@ -90,7 +90,7 @@ function act(x, y, first) {
   if (e && first) toast(e);
   last = { x, y };
 }
- 
+
 // ---- hands ----
 function handMine() {
   if (cd > 0) return;
@@ -115,7 +115,7 @@ function handSell() {
   const n = total(); if (!n) return toast('You are not carrying anything');
   for (const k in inv) { world.sell(k, inv[k], near); delete inv[k]; }
 }
- 
+
 // ---- pixel digits for "+$14" pop-ups ----
 const GL = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
   5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111',
@@ -124,7 +124,7 @@ function glyphs(s, x, y, col) {
   ctx.fillStyle = col;
   for (const ch of s) { const g = GL[ch]; for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(x + i % 3, y + (i / 3 | 0), 1, 1); x += 4; }
 }
- 
+
 // ---- render ----
 const beltSprite = (b, cf) => { const s = world.shape(b); return s.t === 0 ? SP.conv[b.d][cf] : s.t === 1 ? SP.cornerR[s.f][cf] : SP.cornerL[s.f][cf]; };
 function render() {
@@ -134,7 +134,7 @@ function render() {
   cam.y = vh >= H * T ? snap((H * T - vh) / 2) : Math.max(0, Math.min(snap(H * T - vh), py - hy));
   ctx.fillStyle = '#2c6296'; ctx.fillRect(0, 0, vw, vh);
   ctx.drawImage(TERR[Math.floor(ct * 2) & 3], -cam.x, -cam.y);
- 
+
   const x0 = Math.max(0, Math.floor(cam.x / T)), x1 = Math.min(W - 1, Math.floor((cam.x + vw) / T));
   const y0 = Math.max(0, Math.floor(cam.y / T)), y1 = Math.min(H - 1, Math.floor((cam.y + vh) / T));
   const cf = Math.floor(ct * 6) & 3;
@@ -186,7 +186,7 @@ function render() {
     ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 1; ctx.strokeRect(hx2 + .5, hy2 + .5, T - 1, T - 1);
   }
 }
- 
+
 // ---- HUD (only touches the DOM when text actually changes) ----
 const cache = {};
 const setHTML = (id, html) => { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } };
@@ -197,7 +197,7 @@ function hud() {
   setHTML('stats', `Items sold: ${world.stats.sold}<br>Earned: $${world.stats.earned}`);
   setHTML('dir', tool === 'erase' ? '' : 'Facing ' + '→↓←↑'[dir] + ' (R rotates)');
 }
- 
+
 // ---- loop: dt-based, so speed is identical at 30, 60 or 144 fps ----
 let prev = 0;
 function frame(now) {
@@ -208,4 +208,3 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
- 
