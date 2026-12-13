@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foundry.cpp</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="topleft">
+    <div class="panel" id="money"></div>
+    <div class="panel" id="inv"></div>
+  </div>
+  <div class="panel" id="stats"></div>
+  <div class="panel" id="help">
+    WASD / arrows: move<br>
+    Space: hand-mine ore (stand next to it)<br>
+    E: sell what you carry (next to a Seller)<br>
+    Click / drag: build &nbsp; Right-click: remove<br>
+    R: rotate &nbsp; 1-5: select tool
+  </div>
+  <div id="toast"></div>
+  <div id="barwrap">
+    <div id="dir"></div>
+    <div id="hotbar"></div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
