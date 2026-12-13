@@ -32,4 +32,4 @@ canvas{position:absolute;left:0;top:0;image-rendering:crisp-edges;image-renderin
 .slot.sel .k{color:#f2a030}
 .slot.sel::after{content:"";position:absolute;left:50%;bottom:-11px;margin-left:-6px;
   border:6px solid transparent;border-top-color:#f2a030;border-bottom:0}
- 
+#fatal{display:none;position:absolute;left:50%;top:40%;transform:translateX(-50%);max-width:620px;padding:14px 16px;background:#22252b;border:3px solid #e0572b;color:#ffe9b8;font-size:13px;z-index:9}
