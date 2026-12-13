@@ -1,20 +1,22 @@
-import { rng } from './sprites.js';
-
+import { rng, T } from './util.js';
+ 
 export const W = 48, H = 32;
 export const G = 0, D = 1, WA = 2, IRON = 3, COPPER = 4;
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];   // 0=E 1=S 2=W 3=N
-
+ 
 export const ITEMS = {
   iron_ore: { n: 'Iron Ore', v: 4 }, iron_ingot: { n: 'Iron Ingot', v: 14 },
   copper_ore: { n: 'Copper Ore', v: 5 }, copper_ingot: { n: 'Copper Ingot', v: 18 },
 };
 const SMELT = { iron_ore: 'iron_ingot', copper_ore: 'copper_ingot' };
 const ORE = { [IRON]: 'iron_ore', [COPPER]: 'copper_ore' };
+const ORECOL = { iron_ore: '#aab4c0', copper_ore: '#d9783a' };
 export const DEFS = {
   conveyor: { n: 'Conveyor', cost: 2 }, miner: { n: 'Miner', cost: 50 },
   furnace: { n: 'Furnace', cost: 80 }, seller: { n: 'Seller', cost: 40 },
 };
-
+const rnd = Math.random;
+ 
 function genTerrain(seed = 7) {
   const r = rng(seed);
   const t = Array.from({ length: H }, () => Array(W).fill(G));
@@ -30,17 +32,20 @@ function genTerrain(seed = 7) {
   blob(29, 15, 3, 2.4, IRON, land); blob(19, 21, 2.8, 2.4, COPPER, land); blob(33, 22, 2.5, 2, IRON, land);
   return t;
 }
-
+ 
 export class World {
   constructor() {
     this.t = genTerrain();
     this.b = new Array(W * H).fill(null);
-    this.money = 150; this.time = 0; this.parts = [];
+    this.list = [];          // every building, for the simulation (no grid scan)
+    this.ver = 0;            // bumped on any layout change; lets belts cache their shape
+    this.money = 150; this.time = 0;
+    this.parts = []; this.pops = [];
     this.stats = { sold: 0, earned: 0 };
   }
   at(x, y) { return x < 0 || y < 0 || x >= W || y >= H ? null : this.b[y * W + x]; }
   terr(x, y) { return x < 0 || y < 0 || x >= W || y >= H ? WA : this.t[y][x]; }
-
+ 
   err(k, x, y) {
     if (x < 0 || y < 0 || x >= W || y >= H) return 'Out of bounds';
     const tt = this.t[y][x], o = this.b[y * W + x];
@@ -52,18 +57,39 @@ export class World {
   place(k, x, y, d) {
     const e = this.err(k, x, y); if (e) return e;
     const o = this.b[y * W + x];
-    if (o) { o.d = d; return null; }                    // re-rotate belt
+    if (o) { if (o.d !== d) { o.d = d; this.ver++; } return null; }   // re-rotate belt
     this.money -= DEFS[k].cost;
-    this.b[y * W + x] = { k, x, y, d, f: d, it: null, p: 0, inb: [], out: [], cur: null, t: 0, on: false, sm: 0 };
+    const b = { k, x, y, d, f: d, it: null, p: 0, inb: [], out: [], cur: null, t: 0, on: false, sm: 0, em: 0, flash: 0, sv: -1, sh: null };
+    this.b[y * W + x] = b; this.list.push(b); this.ver++;
     return null;
   }
   remove(x, y) {
     const o = this.at(x, y); if (!o) return;
-    this.money += DEFS[o.k].cost >> 1; this.b[y * W + x] = null;
+    this.money += DEFS[o.k].cost >> 1;
+    this.b[y * W + x] = null; this.list.splice(this.list.indexOf(o), 1); this.ver++;
   }
-  sell(item, n = 1) {
+  // Belt shape from its neighbours: 0 straight, 1 right turn, 2 left turn (f = travel direction entering).
+  shape(o) {
+    if (o.sv === this.ver) return o.sh;
+    const d = o.d;
+    const feeds = (n) => n && (n.k === 'conveyor' || n.k === 'miner' || n.k === 'furnace') && n.x + DX[n.d] === o.x && n.y + DY[n.d] === o.y;
+    let sh = { t: 0, f: d };
+    if (!feeds(this.at(o.x - DX[d], o.y - DY[d]))) {
+      const sides = [(d + 1) % 4, (d + 3) % 4].filter(s => feeds(this.at(o.x + DX[s], o.y + DY[s])));
+      if (sides.length === 1) { const f = (sides[0] + 2) % 4; sh = { t: d === (f + 1) % 4 ? 1 : 2, f }; }
+    }
+    o.sv = this.ver; o.sh = sh; return sh;
+  }
+  fx(x, y, vx, vy, g, dec, c, s0, gr) {
+    if (this.parts.length < 300) this.parts.push({ x, y, vx, vy, g, a: 1, dec, c, s0, gr });
+  }
+  sell(item, n = 1, at = null) {
     const v = ITEMS[item].v * n;
     this.money += v; this.stats.earned += v; this.stats.sold += n;
+    if (at) {
+      at.flash = .35; this.pops.push({ x: at.x * T + 8, y: at.y * T + 2, v, age: 0 });
+      for (let i = 0; i < 4; i++) this.fx(at.x * T + 8, at.y * T + 7, (rnd() - .5) * 34, -24 - rnd() * 10, 120, 1.7, '#f2c230', 1, 0);
+    }
   }
   give(src, item, d) {
     const n = this.at(src.x + DX[d], src.y + DY[d]); if (!n) return false;
@@ -74,35 +100,46 @@ export class World {
     if (n.k === 'furnace') {
       if (SMELT[item] && n.inb.length < 5) { n.inb.push(item); return true; } return false;
     }
-    if (n.k === 'seller') { this.sell(item); return true; }
+    if (n.k === 'seller') { this.sell(item, 1, n); return true; }
     return false;
   }
   flush(o) { if (o.out.length && this.give(o, o.out[0], o.d)) o.out.shift(); }
-
+ 
   step(dt) {
     this.time += dt;
-    for (const o of this.b) {
-      if (!o) continue;
+    for (let i = this.list.length - 1; i >= 0; i--) {   // reverse = downstream first for belts laid in flow order
+      const o = this.list[i];
       if (o.k === 'conveyor') {
         if (o.it) { o.p = Math.min(1, o.p + dt * 1.5); if (o.p >= 1 && this.give(o, o.it, o.d)) o.it = null; }
       } else if (o.k === 'miner') {
         o.on = o.out.length < 5;
-        if (o.on) { o.t += dt; if (o.t >= 2) { o.t = 0; o.out.push(ORE[this.t[o.y][o.x]]); } }
+        if (o.on) {
+          o.t += dt;
+          if (o.t >= 2) {
+            o.t = 0; const item = ORE[this.t[o.y][o.x]]; o.out.push(item);
+            const ex = o.x * T + 8 + DX[o.d] * 5, ey = o.y * T + 8 + DY[o.d] * 5;
+            for (let k = 0; k < 3; k++) this.fx(ex, ey, (rnd() - .5) * 30 + DX[o.d] * 12, -22 - rnd() * 12, 110, 1.6, ORECOL[item], 1, 0);
+          }
+          o.sm += dt;
+          if (o.sm > .7) { o.sm = 0; this.fx(o.x * T + 8 + (rnd() - .5) * 4, o.y * T + 10, (rnd() - .5) * 8, -5, 0, 1.1, '#bfae8c', 1, 1); }
+        }
         this.flush(o);
       } else if (o.k === 'furnace') {
         if (!o.cur && o.inb.length && o.out.length < 5) { o.cur = SMELT[o.inb.shift()]; o.t = 0; }
         o.on = !!o.cur;
-        if (o.cur) { o.t += dt; if (o.t >= 1.5) { o.out.push(o.cur); o.cur = null; } }
+        if (o.cur) {
+          o.t += dt; if (o.t >= 1.5) { o.out.push(o.cur); o.cur = null; }
+          o.sm += dt; o.em += dt;
+          if (o.sm > .3) { o.sm = 0; this.fx(o.x * T + 12 + (rnd() * 2 | 0), o.y * T, (rnd() - .5) * 6, -9, 0, .62, '#bdbab2', 2, 3); }
+          if (o.em > .45) { o.em = 0; this.fx(o.x * T + 7 + rnd() * 3, o.y * T + 10, (rnd() - .5) * 10, -16, 0, 1.3, '#ffb23a', 1, 0); }
+        }
         this.flush(o);
-      }
-      if (o.on) {
-        const f = o.k === 'furnace'; o.sm += dt;
-        if (o.sm > (f ? .3 : .7)) { o.sm = 0;
-          this.parts.push({ x: o.x * 16 + (f ? 12 : 4) + (Math.random() * 2 | 0), y: o.y * 16 + (f ? 0 : 1),
-            vx: (Math.random() - .5) * 6, a: 1, big: f }); }
-      }
+      } else if (o.k === 'seller' && o.flash > 0) o.flash -= dt;
     }
-    for (const p of this.parts) { p.y -= (p.big ? 9 : 6) * dt; p.x += p.vx * dt; p.a -= dt / 1.6; }
+    for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.a -= p.dec * dt; }
     this.parts = this.parts.filter(p => p.a > 0);
+    for (const p of this.pops) p.age += dt;
+    this.pops = this.pops.filter(p => p.age < 1);
   }
 }
+ 
