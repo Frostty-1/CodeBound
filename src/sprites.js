@@ -85,6 +85,27 @@ function furnaceBase(f) {                  // 0-3 burning, 4 cold
   R(g, SHADOW, 2, 15, 13);
   return c;
 }
+function assemblerBase(f) {               // 0-3 working, 4 idle
+  const [c, g] = mk(), act = f < 4, a = act ? [0, 2, 4, 2][f] : 0;
+  R(g, OL, 1, 3, 14, 12); R(g, ST2, 2, 4, 12, 10); R(g, ST1, 2, 4, 12); R(g, ST3, 2, 13, 12);
+  R(g, OL, 2, 1, 12, 2); R(g, '#3a3f47', 3, 1, 10);                              // overhead rail
+  R(g, OR2, 3 + a, 1, 4, 2); R(g, OR1, 3 + a, 1, 4); R(g, ST3, 4 + a, 3, 2, 3);    // carriage + arm
+  R(g, OR3, 3 + a, 6, 4, 1);                                                      // gripper
+  R(g, OL, 3, 7, 10, 4); R(g, '#20262d', 4, 8, 8, 2);                             // work plate
+  R(g, ST1, 5 + (act ? a / 2 | 0 : 1), 8, 4, 2);                                  // the part being built
+  if (act && f === 2) { R(g, '#fff0a0', 6 + a, 7); R(g, '#ffd24a', 7 + a, 7); }
+  for (let i = 0; i < 12; i += 4) { R(g, YL, 2 + i, 11, 2, 2); R(g, OL, 4 + i, 11, 2, 2); }
+  R(g, act ? '#6fe38a' : '#2f7a40', 12, 5, 2, 2);                                 // status light
+  R(g, SHADOW, 2, 15, 13);
+  return c;
+}
+function landIcon() {
+  const [c, g] = mk();
+  R(g, '#4a7d37', 1, 12, 14, 3); R(g, '#7c5f3f', 1, 14, 14, 1);
+  R(g, OL, 4, 2, 2, 11); R(g, '#b08a55', 4, 3, 1, 9);                             // survey stake
+  R(g, OL, 6, 2, 8, 6); R(g, YL, 7, 3, 6, 4); R(g, OL, 9, 4, 2, 2);               // flag
+  return c;
+}
 function sellerBase(f) {                   // 0 idle, 1 delivering
   const [c, g] = mk();
   R(g, OL, 1, 2, 14, 13); R(g, ST2, 2, 3, 12, 11); R(g, ST1, 2, 3, 12); R(g, ST3, 2, 13, 12);
@@ -142,7 +163,10 @@ function item(k) {
   const m = { iron_ore: ['#9aa6b4', '#d6dde6', '#5d6876'], copper_ore: ['#d9783a', '#f0b070', '#3fa890'] };
   const ing = { iron_ingot: ['#c9d1d9', '#eef2f5'], copper_ingot: ['#e08a4a', '#ffc88a'] };
   if (m[k]) { R(g, OL, 0, 1, 5, 4); R(g, OL, 1, 0, 3); R(g, m[k][0], 1, 1, 3, 3); R(g, m[k][1], 1, 1, 2); R(g, m[k][2], 1, 3, 3); }
-  else { R(g, OL, 0, 1, 5, 3); R(g, ing[k][0], 1, 2, 3); R(g, ing[k][1], 1, 1, 3); }
+  else if (ing[k]) { R(g, OL, 0, 1, 5, 3); R(g, ing[k][0], 1, 2, 3); R(g, ing[k][1], 1, 1, 3); }
+  else if (k === 'component') { R(g, OL, 0, 0, 5, 5); R(g, ST1, 1, 1, 3, 3); R(g, OR2, 2, 2); R(g, '#eef2f5', 1, 1); }
+  else if (k === 'wire') { R(g, OL, 0, 0, 5, 5); R(g, '#e08a4a', 1, 1, 3, 3); R(g, OL, 2, 2); R(g, '#ffc88a', 1, 1); }
+  else { R(g, OL, 0, 0, 5, 5); R(g, '#2f7a40', 1, 1, 3, 3); R(g, YL, 2, 2); R(g, '#9fe3a8', 1, 3); R(g, '#9fe3a8', 3, 1); }
   return c;
 }
 function eraseIcon() {
@@ -159,9 +183,11 @@ SP.cornerR = four(d => four(f => rot(cornerR(f), d)));
 SP.cornerL = four(d => four(f => rot(flipY(cornerR(f)), d)));
 SP.miner = four(d => [0, 1, 2, 3, 4].map(f => nub(minerBase(f), d)));
 SP.furnace = four(d => [0, 1, 2, 3, 4].map(f => nub(furnaceBase(f), d)));
+SP.assembler = four(d => [0, 1, 2, 3, 4].map(f => nub(assemblerBase(f), d)));
+SP.land = landIcon();
 SP.seller = [sellerBase(0), sellerBase(1)];
 SP.bot = {};
 for (const v of ['down', 'up', 'right']) SP.bot[v] = { idle: [0, 1].map(b => bot(v, false, 0, b)), walk: four(p => bot(v, true, p, 0)) };
 SP.bot.left = { idle: SP.bot.right.idle.map(flipX), walk: SP.bot.right.walk.map(flipX) };
-SP.item = Object.fromEntries(['iron_ore', 'copper_ore', 'iron_ingot', 'copper_ingot'].map(k => [k, item(k)]));
+SP.item = Object.fromEntries(['iron_ore', 'copper_ore', 'iron_ingot', 'copper_ingot', 'component', 'wire', 'circuit'].map(k => [k, item(k)]));
 SP.erase = eraseIcon();
