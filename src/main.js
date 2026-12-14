@@ -1,7 +1,7 @@
 import { T } from './util.js';
 import { SP } from './sprites.js';
 import { buildTerrain } from './terrain.js';
-import { World, W, H, IRON, DX, DY, DEFS, ITEMS } from './world.js';
+import { World, W, H, IRON, DX, DY, DEFS, ITEMS, PW, PH, PCOLS, PROWS } from './world.js';
 import { Player, STRIDE } from './player.js';
 
 const $ = id => document.getElementById(id);
@@ -26,11 +26,13 @@ const world = new World();
 const TERR = buildTerrain(world);
 const pl = new Player(24.5 * T, 16.5 * T);
 const inv = {}, CAP = 40, held = new Set(), cam = { x: 0, y: 0 };
-const TOOLS = ['conveyor', 'miner', 'furnace', 'seller', 'erase'];
+const TOOLS = ['conveyor', 'miner', 'furnace', 'assembler', 'seller', 'land', 'erase'];
 const TIPS = {
   conveyor: 'Conveyor: drag to lay a belt. Belts turn corners on their own.',
   miner: 'Miner: sits on ore and pushes it out the way it faces.',
   furnace: 'Furnace: smelts ore into ingots. Feed it with a belt.',
+  assembler: 'Assembler: makes components, wire and circuits. Give each ingredient its own belt.',
+  land: 'Land: click a locked plot next to yours to buy it.',
   seller: 'Seller: buys whatever arrives. Stand next to it and press E to sell your hands.',
   erase: 'Remove: click a building to take it down for a 50% refund.',
 };
@@ -38,7 +40,7 @@ let tool = 'conveyor', dir = 0, hover = null, down = 0, last = null, cd = 0, tt 
 
 const total = () => Object.values(inv).reduce((a, b) => a + b, 0);
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; tt = 2.5; }
-const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f === 1 ? 1 : 0] : k === 'erase' ? SP.erase : SP[k][d][f];
+const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f === 1 ? 1 : 0] : k === 'erase' ? SP.erase : k === 'land' ? SP.land : SP[k][d][f];
 
 // ---- toolbar ----
 const bar = $('hotbar');
@@ -48,7 +50,7 @@ TOOLS.forEach((k, i) => {
   ic.getContext('2d').drawImage(spr(k, 0, k === 'conveyor' || k === 'seller' ? 0 : 4), 0, 0);
   const box = document.createElement('div'); box.className = 'ico'; box.append(ic);
   b.innerHTML = `<span class="k">${i + 1}</span>`; b.append(box);
-  b.insertAdjacentHTML('beforeend', `<span class="n">${k === 'erase' ? 'Remove' : DEFS[k].n}</span><span class="c">${k === 'erase' ? '50% back' : '$' + DEFS[k].cost}</span>`);
+  b.insertAdjacentHTML('beforeend', `<span class="n">${k === 'erase' ? 'Remove' : k === 'land' ? 'Land' : DEFS[k].n}</span><span class="c">${k === 'erase' ? '50% back' : k === 'land' ? '' : '$' + DEFS[k].cost}</span>`);
   b.onclick = () => select(k); bar.append(b);
 });
 function select(k) { tool = k; $('tip').textContent = TIPS[k]; [...bar.children].forEach(b => b.classList.toggle('sel', b.dataset.k === k)); }
@@ -57,7 +59,7 @@ select('conveyor');
 // ---- input (by physical key, cleared whenever focus is lost so keys never stick) ----
 addEventListener('keydown', e => {
   held.add(e.code);
-  if (e.code.startsWith('Digit') && +e.code[5] >= 1 && +e.code[5] <= 5) select(TOOLS[+e.code[5] - 1]);
+  if (e.code.startsWith('Digit') && +e.code[5] >= 1 && +e.code[5] <= TOOLS.length) select(TOOLS[+e.code[5] - 1]);
   if (e.code === 'KeyR' && !e.repeat) dir = (dir + 1) % 4;
   if (e.code === 'Space') { e.preventDefault(); handMine(); }
   if (e.code === 'KeyE' && !e.repeat) handSell();
@@ -81,6 +83,7 @@ addEventListener('mouseup', () => { down = 0; last = null; });
 const hitsPlayer = (x, y) => pl.x + 4 > x * T && pl.x - 4 < x * T + T && pl.y > y * T && pl.y - 4 < y * T + T;
 function act(x, y, first) {
   if (down === 2 || tool === 'erase') { world.remove(x, y); return; }
+  if (tool === 'land') { if (first) { const e = world.buyLand(x, y); toast(e || 'Land purchased!'); } return; }
   if (tool !== 'conveyor' && hitsPlayer(x, y)) { if (first) toast('Move out of the way first'); return; }
   if (tool === 'conveyor' && last && (last.x !== x || last.y !== y)) {   // dragging auto-routes belts
     const d = DX.findIndex((v, i) => v === x - last.x && DY[i] === y - last.y);
@@ -120,9 +123,24 @@ function handSell() {
 const GL = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
   5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111',
   $: '011110010011110', '+': '000010111010000' };
-function glyphs(s, x, y, col) {
+function glyphs(s, x, y, col, sc = 1) {
   ctx.fillStyle = col;
-  for (const ch of s) { const g = GL[ch]; for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(x + i % 3, y + (i / 3 | 0), 1, 1); x += 4; }
+  for (const ch of s) { const g = GL[ch]; for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(x + i % 3 * sc, y + (i / 3 | 0) * sc, sc, sc); x += 4 * sc; }
+}
+// locked land: dimmed, fenced with hazard tape, price in the middle
+function drawLocked() {
+  const lc = world.landCost(); if (!lc) return;
+  for (let py = 0; py < PROWS; py++) for (let qx = 0; qx < PCOLS; qx++) {
+    if (world.owned[py][qx]) continue;
+    const X = qx * PW * T - cam.x, Y = py * PH * T - cam.y, w = PW * T, h = PH * T;
+    if (X > vw || Y > vh || X + w < 0 || Y + h < 0) continue;
+    ctx.fillStyle = 'rgba(8,12,18,.42)'; ctx.fillRect(X, Y, w, h);
+    for (let i = 0; i < w; i += 8) for (const [oy, c] of [[0, 4], [h - 2, 4]]) { ctx.fillStyle = '#f2c230'; ctx.fillRect(X + i, Y + oy, c, 2); ctx.fillStyle = '#201a15'; ctx.fillRect(X + i + 4, Y + oy, 4, 2); }
+    for (let i = 0; i < h; i += 8) for (const ox of [0, w - 2]) { ctx.fillStyle = '#f2c230'; ctx.fillRect(X + ox, Y + i, 2, 4); ctx.fillStyle = '#201a15'; ctx.fillRect(X + ox, Y + i + 4, 2, 4); }
+    const s = '$' + lc, tw = s.length * 8 - 2, tx = X + (w - tw) / 2, ty = Y + h / 2 - 5;
+    for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) glyphs(s, tx + ox, ty + oy, '#201a15', 2);
+    glyphs(s, tx, ty, '#f2c230', 2);
+  }
 }
 
 // ---- render ----
@@ -134,6 +152,7 @@ function render() {
   cam.y = vh >= H * T ? snap((H * T - vh) / 2) : Math.max(0, Math.min(snap(H * T - vh), py - hy));
   ctx.fillStyle = '#2c6296'; ctx.fillRect(0, 0, vw, vh);
   ctx.drawImage(TERR[Math.floor(ct * 2) & 3], -cam.x, -cam.y);
+  drawLocked();
 
   const x0 = Math.max(0, Math.floor(cam.x / T)), x1 = Math.min(W - 1, Math.floor((cam.x + vw) / T));
   const y0 = Math.max(0, Math.floor(cam.y / T)), y1 = Math.min(H - 1, Math.floor((cam.y + vh) / T));
@@ -181,20 +200,27 @@ function render() {
   ctx.globalAlpha = 1;
   if (hover && hover.x >= 0 && hover.y >= 0 && hover.x < W && hover.y < H) {
     const hx2 = hover.x * T - cam.x, hy2 = hover.y * T - cam.y;
-    ctx.globalAlpha = .6; ctx.drawImage(spr(tool, dir, tool === 'conveyor' ? cf : 4), hx2, hy2); ctx.globalAlpha = 1;
-    if (tool !== 'erase' && world.err(tool, hover.x, hover.y)) { ctx.fillStyle = 'rgba(220,40,30,.4)'; ctx.fillRect(hx2, hy2, T, T); }
-    ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 1; ctx.strokeRect(hx2 + .5, hy2 + .5, T - 1, T - 1);
+    ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 1;
+    if (tool === 'land') ctx.strokeRect(Math.floor(hover.x / PW) * PW * T - cam.x + .5, Math.floor(hover.y / PH) * PH * T - cam.y + .5, PW * T - 1, PH * T - 1);
+    else {
+      ctx.globalAlpha = .6; ctx.drawImage(spr(tool, dir, tool === 'conveyor' ? cf : 4), hx2, hy2); ctx.globalAlpha = 1;
+      if (tool !== 'erase' && world.err(tool, hover.x, hover.y)) { ctx.fillStyle = 'rgba(220,40,30,.4)'; ctx.fillRect(hx2, hy2, T, T); }
+      ctx.strokeRect(hx2 + .5, hy2 + .5, T - 1, T - 1);
+    }
   }
 }
 
 // ---- HUD (only touches the DOM when text actually changes) ----
 const cache = {};
 const setHTML = (id, html) => { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } };
+const landEl = bar.querySelector('[data-k="land"] .c');
 function hud() {
   setHTML('money', '$' + Math.floor(world.money));
   const lines = Object.entries(inv).map(([k, n]) => `${ITEMS[k].n} x${n}`);
   setHTML('inv', `Carrying ${total()}/${CAP}` + (lines.length ? '<br>' + lines.join('<br>') : ''));
-  setHTML('stats', `Items sold: ${world.stats.sold}<br>Earned: $${world.stats.earned}`);
+  setHTML('stats', `Items sold: ${world.stats.sold}<br>Earned: $${world.stats.earned}<br>Income: $${world.income()}/min`);
+  setHTML('market', 'Market<br>' + Object.keys(ITEMS).map(k => { const pct = Math.round((1 - world.mult[k]) * 100); return `${ITEMS[k].n} $${world.price(k)}` + (pct >= 5 ? ` <span class="dn">-${pct}%</span>` : ''); }).join('<br>'));
+  const lc = world.landCost(), lt = lc ? '$' + lc : 'All owned'; if (landEl.textContent !== lt) landEl.textContent = lt;
   setHTML('dir', tool === 'erase' ? '' : 'Facing ' + '→↓←↑'[dir] + ' (R rotates)');
 }
 
