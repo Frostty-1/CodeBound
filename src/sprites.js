@@ -106,6 +106,14 @@ function landIcon() {
   R(g, OL, 6, 2, 8, 6); R(g, YL, 7, 3, 6, 4); R(g, OL, 9, 4, 2, 2);               // flag
   return c;
 }
+function upgradeIcon() {
+  const [c, g] = mk();
+  [[7, 0, 2], [6, 1, 4], [5, 2, 6], [4, 3, 8], [3, 4, 10]].forEach(([x, y, w]) => R(g, OL, x, y, w));
+  [[7, 1, 2], [6, 2, 4], [5, 3, 6], [4, 4, 8]].forEach(([x, y, w]) => R(g, YL, x, y, w));
+  R(g, OL, 5, 5, 6, 7); R(g, YL, 6, 5, 4, 6);
+  R(g, OL, 2, 12, 12, 3); R(g, OR2, 3, 13, 10); R(g, OR1, 3, 12, 10, 1);
+  return c;
+}
 function sellerBase(f) {                   // 0 idle, 1 delivering
   const [c, g] = mk();
   R(g, OL, 1, 2, 14, 13); R(g, ST2, 2, 3, 12, 11); R(g, ST1, 2, 3, 12); R(g, ST3, 2, 13, 12);
@@ -185,6 +193,7 @@ SP.miner = four(d => [0, 1, 2, 3, 4].map(f => nub(minerBase(f), d)));
 SP.furnace = four(d => [0, 1, 2, 3, 4].map(f => nub(furnaceBase(f), d)));
 SP.assembler = four(d => [0, 1, 2, 3, 4].map(f => nub(assemblerBase(f), d)));
 SP.land = landIcon();
+SP.upgrade = upgradeIcon();
 SP.seller = [sellerBase(0), sellerBase(1)];
 SP.bot = {};
 for (const v of ['down', 'up', 'right']) SP.bot[v] = { idle: [0, 1].map(b => bot(v, false, 0, b)), walk: four(p => bot(v, true, p, 0)) };
