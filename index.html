@@ -12,6 +12,7 @@
   <div id="topleft">
     <div class="panel" id="money"></div>
     <div class="panel" id="inv"></div>
+    <button class="panel" id="termBtn">TERMINAL [T]</button>
   </div>
   <div id="topright">
     <div class="panel" id="stats"></div>
@@ -22,7 +23,19 @@
     Space: hand-mine ore (stand next to it)<br>
     E: sell what you carry (next to a Seller)<br>
     Click / drag: build &nbsp; Right-click: remove<br>
-    R: rotate &nbsp; 1-7: select tool
+    R: rotate &nbsp; 1-8: select tool
+  </div>
+  <div class="panel" id="term">
+    <div id="termBar">
+      <b>TERMINAL</b><span id="cstat"></span>
+      <select id="examples"></select>
+      <button class="btn" id="apiBtn">API</button>
+      <button class="btn run" id="runBtn">RUN</button>
+      <button class="btn" id="stopBtn">STOP</button>
+      <button class="btn" id="termClose">X</button>
+    </div>
+    <div id="edit"><pre id="gut"></pre><div id="codewrap"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" wrap="off"></textarea></div></div>
+    <div id="out"></div>
   </div>
   <div id="toast"></div>
   <div id="barwrap">
@@ -37,7 +50,7 @@
   addEventListener('error', function (e) {
     var f = document.getElementById('fatal'); f.style.display = 'block';
     f.textContent = e.target && e.target.tagName === 'SCRIPT'
-      ? 'The game could not load. Make sure these files exist next to index.html: style.css and src/util.js, src/world.js, src/player.js, src/sprites.js, src/terrain.js, src/main.js (open the browser console, F12, to see which one returned 404).'
+      ? 'The game could not load. Make sure these files exist next to index.html: style.css and src/util.js, world.js, player.js, sprites.js, terrain.js, code.js, compiler.worker.js, runner.worker.js, main.js (open the browser console, F12, to see which one returned 404).'
       : 'Game error: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
   }, true);
 </script>
