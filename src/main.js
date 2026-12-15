@@ -3,6 +3,7 @@ import { SP } from './sprites.js';
 import { buildTerrain } from './terrain.js';
 import { World, W, H, IRON, DX, DY, DEFS, ITEMS, PW, PH, PCOLS, PROWS } from './world.js';
 import { Player, STRIDE } from './player.js';
+import { initCode } from './code.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d');
@@ -26,12 +27,13 @@ const world = new World();
 const TERR = buildTerrain(world);
 const pl = new Player(24.5 * T, 16.5 * T);
 const inv = {}, CAP = 40, held = new Set(), cam = { x: 0, y: 0 };
-const TOOLS = ['conveyor', 'miner', 'furnace', 'assembler', 'seller', 'land', 'erase'];
+const TOOLS = ['conveyor', 'miner', 'furnace', 'assembler', 'seller', 'upgrade', 'land', 'erase'];
 const TIPS = {
   conveyor: 'Conveyor: drag to lay a belt. Belts turn corners on their own.',
   miner: 'Miner: sits on ore and pushes it out the way it faces.',
   furnace: 'Furnace: smelts ore into ingots. Feed it with a belt.',
   assembler: 'Assembler: makes components, wire and circuits. Give each ingredient its own belt.',
+  upgrade: 'Upgrade: click a miner, furnace or assembler to make it faster (levels 1-3). Your C++ can do this too.',
   land: 'Land: click a locked plot next to yours to buy it.',
   seller: 'Seller: buys whatever arrives. Stand next to it and press E to sell your hands.',
   erase: 'Remove: click a building to take it down for a 50% refund.',
@@ -40,7 +42,7 @@ let tool = 'conveyor', dir = 0, hover = null, down = 0, last = null, cd = 0, tt 
 
 const total = () => Object.values(inv).reduce((a, b) => a + b, 0);
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; tt = 2.5; }
-const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f === 1 ? 1 : 0] : k === 'erase' ? SP.erase : k === 'land' ? SP.land : SP[k][d][f];
+const spr = (k, d = 0, f = 0) => k === 'conveyor' ? SP.conv[d][f & 3] : k === 'seller' ? SP.seller[f === 1 ? 1 : 0] : k === 'erase' ? SP.erase : k === 'land' ? SP.land : k === 'upgrade' ? SP.upgrade : SP[k][d][f];
 
 // ---- toolbar ----
 const bar = $('hotbar');
@@ -50,7 +52,7 @@ TOOLS.forEach((k, i) => {
   ic.getContext('2d').drawImage(spr(k, 0, k === 'conveyor' || k === 'seller' ? 0 : 4), 0, 0);
   const box = document.createElement('div'); box.className = 'ico'; box.append(ic);
   b.innerHTML = `<span class="k">${i + 1}</span>`; b.append(box);
-  b.insertAdjacentHTML('beforeend', `<span class="n">${k === 'erase' ? 'Remove' : k === 'land' ? 'Land' : DEFS[k].n}</span><span class="c">${k === 'erase' ? '50% back' : k === 'land' ? '' : '$' + DEFS[k].cost}</span>`);
+  b.insertAdjacentHTML('beforeend', `<span class="n">${k === 'erase' ? 'Remove' : k === 'land' ? 'Land' : k === 'upgrade' ? 'Upgrade' : DEFS[k].n}</span><span class="c">${k === 'erase' ? '50% back' : k === 'land' ? '' : k === 'upgrade' ? 'faster' : '$' + DEFS[k].cost}</span>`);
   b.onclick = () => select(k); bar.append(b);
 });
 function select(k) { tool = k; $('tip').textContent = TIPS[k]; [...bar.children].forEach(b => b.classList.toggle('sel', b.dataset.k === k)); }
@@ -58,7 +60,9 @@ select('conveyor');
 
 // ---- input (by physical key, cleared whenever focus is lost so keys never stick) ----
 addEventListener('keydown', e => {
+  if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) { if (e.code === 'Escape') e.target.blur(); return; }   // typing code
   held.add(e.code);
+  if (e.code === 'KeyT' && !e.repeat) code.toggle();
   if (e.code.startsWith('Digit') && +e.code[5] >= 1 && +e.code[5] <= TOOLS.length) select(TOOLS[+e.code[5] - 1]);
   if (e.code === 'KeyR' && !e.repeat) dir = (dir + 1) % 4;
   if (e.code === 'Space') { e.preventDefault(); handMine(); }
@@ -68,6 +72,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => { held.clear(); down = 0; });
 document.addEventListener('visibilitychange', () => held.clear());
+document.addEventListener('focusin', () => held.clear());
 const axis = (p, n) => (held.has(p[0]) || held.has(p[1]) ? 1 : 0) - (held.has(n[0]) || held.has(n[1]) ? 1 : 0);
 
 const tileAt = e => ({ x: Math.floor((e.clientX * dpr / PS + cam.x) / T), y: Math.floor((e.clientY * dpr / PS + cam.y) / T) });
@@ -84,6 +89,7 @@ const hitsPlayer = (x, y) => pl.x + 4 > x * T && pl.x - 4 < x * T + T && pl.y > 
 function act(x, y, first) {
   if (down === 2 || tool === 'erase') { world.remove(x, y); return; }
   if (tool === 'land') { if (first) { const e = world.buyLand(x, y); toast(e || 'Land purchased!'); } return; }
+  if (tool === 'upgrade') { if (first) { const b = world.at(x, y), e = b ? world.upgrade(b) : 'Nothing to upgrade here'; toast(e || 'Upgraded!'); } return; }
   if (tool !== 'conveyor' && hitsPlayer(x, y)) { if (first) toast('Move out of the way first'); return; }
   if (tool === 'conveyor' && last && (last.x !== x || last.y !== y)) {   // dragging auto-routes belts
     const d = DX.findIndex((v, i) => v === x - last.x && DY[i] === y - last.y);
@@ -94,30 +100,66 @@ function act(x, y, first) {
   last = { x, y };
 }
 
-// ---- hands ----
-function handMine() {
-  if (cd > 0) return;
-  const cx = pl.x / T, cy = (pl.y - 4) / T; let best = null, bd = 2, bx = 0, by = 0;
+// ---- hands (used by the keyboard AND by the player's C++ program) ----
+function findOre() {
+  const cx = pl.x / T, cy = (pl.y - 4) / T; let best = null, bd = 2;
   for (let y = Math.floor(cy) - 2; y <= Math.floor(cy) + 2; y++)
     for (let x = Math.floor(cx) - 2; x <= Math.floor(cx) + 2; x++) {
       const t = world.terr(x, y);
-      if (t >= IRON && !world.at(x, y)) { const d = Math.hypot(x + .5 - cx, y + .5 - cy); if (d < bd) { bd = d; best = t; bx = x; by = y; } }
+      if (t >= IRON && !world.at(x, y)) { const d = Math.hypot(x + .5 - cx, y + .5 - cy); if (d < bd) { bd = d; best = { t, x, y }; } }
     }
-  if (!best) return toast('Stand next to an ore deposit, then press Space');
-  if (total() >= CAP) return toast('Hands full: sell at a Seller (E)');
-  const k = best === IRON ? 'iron_ore' : 'copper_ore'; inv[k] = (inv[k] || 0) + 1; cd = .3;
-  for (let i = 0; i < 3; i++) world.fx(bx * T + 8, by * T + 8, (Math.random() - .5) * 30, -20 - Math.random() * 10, 110, 1.6, best === IRON ? '#aab4c0' : '#d9783a', 1, 0);
+  return best;
 }
-function handSell() {
+function findSeller() {
   const cx = pl.x / T, cy = (pl.y - 4) / T; let near = null;
   for (let y = Math.floor(cy) - 3; y <= Math.floor(cy) + 3; y++)
     for (let x = Math.floor(cx) - 3; x <= Math.floor(cx) + 3; x++) {
       const b = world.at(x, y); if (b && b.k === 'seller' && Math.hypot(x + .5 - cx, y + .5 - cy) < 3.2) near = b;
     }
-  if (!near) return toast('Stand next to a Seller to sell what you carry');
-  const n = total(); if (!n) return toast('You are not carrying anything');
-  for (const k in inv) { world.sell(k, inv[k], near); delete inv[k]; }
+  return near;
 }
+function mineOnce() {
+  const o = findOre(); if (!o || total() >= CAP) return false;
+  const k = o.t === IRON ? 'iron_ore' : 'copper_ore'; inv[k] = (inv[k] || 0) + 1;
+  for (let i = 0; i < 3; i++) world.fx(o.x * T + 8, o.y * T + 8, (Math.random() - .5) * 30, -20 - Math.random() * 10, 110, 1.6, o.t === IRON ? '#aab4c0' : '#d9783a', 1, 0);
+  return true;
+}
+function sellAll(near) { for (const k in inv) { world.sell(k, inv[k], near); delete inv[k]; } }
+function handMine() {
+  if (cd > 0) return;
+  if (!findOre()) return toast('Stand next to an ore deposit, then press Space');
+  if (total() >= CAP) return toast('Hands full: sell at a Seller (E)');
+  mineOnce(); cd = .3;
+}
+function handSell() {
+  const near = findSeller();
+  if (!near) return toast('Stand next to a Seller to sell what you carry');
+  if (!total()) return toast('You are not carrying anything');
+  sellAll(near);
+}
+
+// ---- bridge to the player's C++ program ----
+const MTYPE = { miner: 0, furnace: 1, assembler: 2, seller: 3 };
+const bufOf = o => o.k === 'furnace' ? o.inb.length + o.out.length : o.k === 'assembler' ? Object.values(o.inv).reduce((a, b) => a + b, 0) + o.out.length : o.out.length;
+const bridge = {
+  snapshot() {                                              // what the program is allowed to see, frozen at the start of a tick
+    const refs = world.list.filter(o => o.k !== 'conveyor'), ore = findOre();
+    return { refs, data: {
+      money: Math.floor(world.money), cap: CAP, inv: [inv.iron_ore || 0, inv.copper_ore || 0],
+      nearOre: ore ? 1 : 0, oreKind: ore && ore.t === IRON ? 0 : 1, nearSeller: findSeller() ? 1 : 0,
+      prices: [world.price('iron_ore'), world.price('copper_ore')], secs: Math.floor(world.time),
+      machines: refs.map(o => ({ t: MTYPE[o.k], s: o.on ? 1 : 0, lv: o.lv, buf: bufOf(o), uc: world.upgradeCost(o), base: DEFS[o.k].cost })),
+    } };
+  },
+  apply(cmds, refs) {                                       // the game re-checks everything: the program only asks
+    for (const c of cmds) {
+      if (c.c === 'mine') mineOnce();
+      else if (c.c === 'sell') { const s = findSeller(); if (s && total()) sellAll(s); }
+      else if (c.c === 'up') { const o = refs[c.id]; if (o && world.list.includes(o)) world.upgrade(o); }
+    }
+  },
+};
+const code = initCode(bridge);
 
 // ---- pixel digits for "+$14" pop-ups ----
 const GL = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
@@ -177,6 +219,7 @@ function render() {
       const f = m.k === 'seller' ? (m.flash > 0 ? 1 : 0) : m.on ? Math.floor(ct * (m.k === 'miner' ? 8 : 8)) & 3 : 4;
       const mx = x * T - cam.x, my = y * T - cam.y;
       ctx.drawImage(spr(m.k, m.d, f), mx, my);
+      ctx.fillStyle = '#ffe27a'; for (let i = 1; i < m.lv; i++) ctx.fillRect(mx + 3 + (i - 1) * 3, my + 14, 2, 2);   // level pips
       if (m.k === 'miner' && m.out.length) ctx.drawImage(SP.item[m.out[0]], mx + 5.5 + DX[m.d] * 5.5 - (DX[m.d] ? 0 : 0), my + 5.5 + DY[m.d] * 5.5);
     }
     if (y === prow) {
@@ -229,7 +272,7 @@ let prev = 0;
 function frame(now) {
   const dt = prev ? Math.min(.05, (now - prev) / 1000) : 0; prev = now;
   pl.update(world, dt, axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']));
-  cd -= dt; world.step(dt); render(); hud();
+  cd -= dt; world.step(dt); code.update(dt); render(); hud();
   if (tt > 0 && (tt -= dt) <= 0) $('toast').style.display = 'none';
   requestAnimationFrame(frame);
 }
