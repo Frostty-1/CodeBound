@@ -65,6 +65,15 @@ export class World {
     const c = this.landCost(); if (this.money < c) return 'This plot costs $' + c;
     this.money -= c; this.owned[py][px] = true; return null;
   }
+  upgradeCost(o) { return o.k === 'conveyor' || o.k === 'seller' || o.lv >= 3 ? -1 : DEFS[o.k].cost * o.lv; }
+  upgrade(o) {
+    const c = this.upgradeCost(o);
+    if (c < 0) return o.lv >= 3 ? 'Already at max level' : 'This machine cannot be upgraded';
+    if (this.money < c) return 'Upgrade costs $' + c;
+    this.money -= c; o.lv++;
+    for (let i = 0; i < 6; i++) this.fx(o.x * T + 8, o.y * T + 8, (rnd() - .5) * 40, -20 - rnd() * 14, 100, 1.5, '#ffe27a', 1, 0);
+    return null;
+  }
   price(item) { return Math.max(1, Math.round(ITEMS[item].v * this.mult[item])); }
   income() {
     const c = this.time - 60; while (this.log.length && this.log[0].t < c) this.log.shift();
@@ -88,7 +97,7 @@ export class World {
     const o = this.b[y * W + x];
     if (o) { if (o.d !== d) { o.d = d; this.ver++; } return null; }   // re-rotate belt
     this.money -= DEFS[k].cost;
-    const b = { k, x, y, d, f: d, it: null, p: 0, inb: [], inv: {}, out: [], cur: null, t: 0, on: false, sm: 0, em: 0, flash: 0, sv: -1, sh: null };
+    const b = { k, x, y, d, f: d, lv: 1, it: null, p: 0, inb: [], inv: {}, out: [], cur: null, t: 0, on: false, sm: 0, em: 0, flash: 0, sv: -1, sh: null };
     this.b[y * W + x] = b; this.list.push(b); this.ver++;
     return null;
   }
@@ -142,13 +151,13 @@ export class World {
   step(dt) {
     this.time += dt;
     for (let i = this.list.length - 1; i >= 0; i--) {   // reverse = downstream first for belts laid in flow order
-      const o = this.list[i];
+      const o = this.list[i], sp = 1 + (o.lv - 1) * .6;   // upgrades: level 2 = 1.6x speed, level 3 = 2.2x
       if (o.k === 'conveyor') {
         if (o.it) { o.p = Math.min(1, o.p + dt * 1.5); if (o.p >= 1 && this.give(o, o.it, o.d)) o.it = null; }
       } else if (o.k === 'miner') {
         o.on = o.out.length < 5;
         if (o.on) {
-          o.t += dt;
+          o.t += dt * sp;
           if (o.t >= 2) {
             o.t = 0; const item = ORE[this.t[o.y][o.x]]; o.out.push(item);
             const ex = o.x * T + 8 + DX[o.d] * 5, ey = o.y * T + 8 + DY[o.d] * 5;
@@ -162,7 +171,7 @@ export class World {
         if (!o.cur && o.inb.length && o.out.length < 5) { o.cur = SMELT[o.inb.shift()]; o.t = 0; }
         o.on = !!o.cur;
         if (o.cur) {
-          o.t += dt; if (o.t >= 1.5) { o.out.push(o.cur); o.cur = null; }
+          o.t += dt * sp; if (o.t >= 1.5) { o.out.push(o.cur); o.cur = null; }
           o.sm += dt; o.em += dt;
           if (o.sm > .3) { o.sm = 0; this.fx(o.x * T + 12 + (rnd() * 2 | 0), o.y * T, (rnd() - .5) * 6, -9, 0, .62, '#bdbab2', 2, 3); }
           if (o.em > .45) { o.em = 0; this.fx(o.x * T + 7 + rnd() * 3, o.y * T + 10, (rnd() - .5) * 10, -16, 0, 1.3, '#ffb23a', 1, 0); }
@@ -175,7 +184,7 @@ export class World {
         }
         o.on = !!o.cur;
         if (o.cur) {
-          o.t += dt; if (o.t >= o.cur.time) { for (let k = 0; k < o.cur.n; k++) o.out.push(o.cur.out); o.cur = null; }
+          o.t += dt * sp; if (o.t >= o.cur.time) { for (let k = 0; k < o.cur.n; k++) o.out.push(o.cur.out); o.cur = null; }
           o.sm += dt; if (o.sm > .5) { o.sm = 0; this.fx(o.x * T + 8 + (rnd() - .5) * 6, o.y * T + 9, (rnd() - .5) * 14, -14 - rnd() * 8, 60, 1.8, '#ffd24a', 1, 0); }
         }
         this.flush(o);
