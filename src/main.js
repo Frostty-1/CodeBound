@@ -260,7 +260,8 @@ const landEl = bar.querySelector('[data-k="land"] .c');
 function hud() {
   setHTML('money', '$' + Math.floor(world.money));
   const lines = Object.entries(inv).map(([k, n]) => `${ITEMS[k].n} x${n}`);
-  setHTML('inv', `Carrying ${total()}/${CAP}` + (lines.length ? '<br>' + lines.join('<br>') : ''));
+  setHTML('inv', `Carrying ${total()}/${CAP}` + (lines.length ? '<br>' + lines.join('<br>') : '') +
+    `<br>Reach: ore ${findOre() ? 'yes' : 'no'}, Seller ${findSeller() ? 'yes' : 'no'}`);
   setHTML('stats', `Items sold: ${world.stats.sold}<br>Earned: $${world.stats.earned}<br>Income: $${world.income()}/min`);
   setHTML('market', 'Market<br>' + Object.keys(ITEMS).map(k => { const pct = Math.round((1 - world.mult[k]) * 100); return `${ITEMS[k].n} $${world.price(k)}` + (pct >= 5 ? ` <span class="dn">-${pct}%</span>` : ''); }).join('<br>'));
   const lc = world.landCost(), lt = lc ? '$' + lc : 'All owned'; if (landEl.textContent !== lt) landEl.textContent = lt;
