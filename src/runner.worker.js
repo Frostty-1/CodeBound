@@ -1,6 +1,6 @@
 // Runs the player's compiled program inside a WebAssembly sandbox in a worker.
 // It can only call the functions below, and it only ever sees a snapshot of the factory taken at the start of a tick.
-let inst = null, mem = null, S = null, cmds = [], out = [], buf = '';
+let inst = null, mem = null, S = null, cmds = [], out = [], buf = '', hints = new Set();
 const dec = new TextDecoder();
 const push = c => { if (cmds.length < 64) cmds.push(c); };
 const emit = t => { if (out.length < 30) out.push(t); };
@@ -11,11 +11,14 @@ const env = {
   g_money: () => S.money,
   g_inventory: i => S.inv[i] | 0,
   g_mine: () => {
-    if (S.mined || !S.nearOre || S.invTotal >= S.cap) return 0;
+    if (S.mined) return 0;
+    if (!S.nearOre) { hints.add('mine(): no ore within reach. Stand next to an ore deposit.'); return 0; }
+    if (S.invTotal >= S.cap) { hints.add('mine(): your hands are full (' + S.cap + ' items). Call sell() next to a Seller.'); return 0; }
     S.mined = 1; S.inv[S.oreKind]++; S.invTotal++; push({ c: 'mine' }); return 1;
   },
   g_sell: () => {
-    if (!S.nearSeller || !S.invTotal) return 0;
+    if (!S.invTotal) return 0;
+    if (!S.nearSeller) { hints.add('sell(): no Seller within 3 tiles of the robot (carrying ' + S.invTotal + ' items). Walk next to a Seller.'); return 0; }
     let g = 0; for (let k = 0; k < S.inv.length; k++) g += S.inv[k] * S.prices[k];
     S.money += g; S.inv.fill(0); S.invTotal = 0; push({ c: 'sell' }); return g;
   },
@@ -56,10 +59,10 @@ onmessage = async ({ data }) => {
       postMessage({ type: 'ready' });
     } else if (data.type === 'tick') {
       S = data.snap; S.inv = S.inv.slice(); S.mined = 0; S.invTotal = S.inv.reduce((a, b) => a + b, 0);
-      cmds = []; out = [];
+      cmds = []; out = []; hints = new Set();
       inst.exports.game_tick();
       if (buf) { emit(buf); buf = ''; }
-      postMessage({ type: 'tick', cmds, out });
+      postMessage({ type: 'tick', cmds, out, hints: [...hints] });
     }
   } catch (e) {
     postMessage({ type: 'trap', msg: String(e && e.message || e), out });
