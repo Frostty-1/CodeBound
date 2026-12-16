@@ -10,7 +10,7 @@ void tick() {
   mine();                                   // hand-mine the ore next to you
   int load = getInventory(IRON_ORE) + getInventory(COPPER_ORE);
   if (load >= 20) {
-    sell();                                 // sell the load when you are next to a Seller
+    sell();                                 // needs a Seller within 3 tiles of you; the terminal tells you if not
   }
 }
 `,
@@ -52,8 +52,8 @@ void tick() {
 };
 const API_DOC = `FACTORY API (declared in factory.h, included for you)
   void tick()              YOU write this. The game calls it 4 times a second.
-  bool mine()              hand-mine ore next to you (once per tick)
-  int  sell()              sell what you carry (next to a Seller); returns $ earned
+  bool mine()              hand-mine ore (needs ore within 2 tiles; once per tick)
+  int  sell()              sell what you carry (needs a Seller within 3 tiles); returns $ earned
   int  getMoney()          int getInventory(IRON_ORE | COPPER_ORE)
   int  gameSeconds()       seconds since the game started
   int  machineCount()      int machineType(id)   MINER FURNACE ASSEMBLER SELLER
@@ -83,6 +83,7 @@ export function initCode(bridge) {
   const ed = $('src'), hl = $('hl'), gut = $('gut'), outEl = $('out');
   let compiler = null, runner = null, cid = 0, waiting = null, compiling = false;
   let running = false, busy = false, acc = 0, tickN = 0, wd = 0, refs = [];
+  const hintAt = {};                                        // so the same warning is shown at most every 10 s
 
   // ---- output pane ----
   const log = (text, cls = '') => {
@@ -161,6 +162,7 @@ export function initCode(bridge) {
   function onTick(m) {
     clearTimeout(wd); busy = false; tickN++;
     bridge.apply(m.cmds, refs); m.out.forEach(l => log(l));
+    for (const h of m.hints || []) { const now = performance.now(); if (!hintAt[h] || now - hintAt[h] > 10000) { hintAt[h] = now; log(h, 'warn'); } }
     if (tickN % 4 === 0) setStatus('running - tick ' + tickN);
   }
   function update(dt) {
